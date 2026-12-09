@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quick Note Application</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+  <main class="container">
+    <header class="header">
+      <h1>Quick Note</h1>
+      <p class="subtitle">Jot down a thought and save it straight to SQLite.</p>
+    </header>
+
+    <form id="note-form" class="note-form" novalidate>
+      <label for="note-input" class="sr-only">Write a note</label>
+      <textarea
+        id="note-input"
+        name="text"
+        rows="3"
+        placeholder="Write your note here..."
+        required
+      ></textarea>
+      <div class="form-footer">
+        <span id="status-message" class="status-message" role="status" aria-live="polite"></span>
+        <button type="submit" id="save-btn" class="save-btn">Save</button>
+      </div>
+    </form>
+
+    <section class="notes-section" aria-label="Saved notes">
+      <h2>Saved Notes</h2>
+      <ul id="notes-list" class="notes-list"></ul>
+    </section>
+  </main>
+
+  <script>
+    const form = document.getElementById("note-form");
+    const input = document.getElementById("note-input");
+    const saveBtn = document.getElementById("save-btn");
+    const notesList = document.getElementById("notes-list");
+    const statusMessage = document.getElementById("status-message");
+
+    function setStatus(message, isError = false) {
+      statusMessage.textContent = message;
+      statusMessage.classList.toggle("error", isError);
+    }
+
+    function renderNotes(notes) {
+      notesList.innerHTML = "";
+
+      if (!Array.isArray(notes) || notes.length === 0) {
+        const emptyItem = document.createElement("li");
+        emptyItem.className = "empty-state";
+        emptyItem.textContent = "No notes yet. Add your first note above.";
+        notesList.appendChild(emptyItem);
+        return;
+      }
+
+      notes.forEach((note) => {
+        const item = document.createElement("li");
+        item.className = "note-card";
+
+        const body = document.createElement("p");
+        body.className = "note-text";
+        body.textContent = note.text;
+
+        const meta = document.createElement("span");
+        meta.className = "note-meta";
+        meta.textContent = note.created_at ? `Saved at ${note.created_at}` : "";
+
+        item.appendChild(body);
+        if (note.created_at) {
+          item.appendChild(meta);
+        }
+        notesList.appendChild(item);
+      });
+    }
+
+    async function loadNotes() {
+      try {
+        const response = await fetch("/notes");
+        if (!response.ok) {
+          throw new Error("Failed to load notes.");
+        }
+        const notes = await response.json();
+        renderNotes(notes);
+      } catch (err) {
+        setStatus("Could not load notes.", true);
+      }
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const text = input.value.trim();
+
+      if (!text) {
+        setStatus("Please enter a non-empty note.", true);
+        input.focus();
+        return;
+      }
+
+      saveBtn.disabled = true;
+      setStatus("Saving...");
+
+      try {
+        const response = await fetch("/notes", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text }),
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          setStatus(data.error || "Failed to save note.", true);
+          return;
+        }
+
+        input.value = "";
+        setStatus("Note saved.");
+        await loadNotes();
+      } catch (err) {
+        setStatus("Network error while saving note.", true);
+      } finally {
+        saveBtn.disabled = false;
+      }
+    });
+
+    loadNotes();
+  </script>
+</body>
+</html>
